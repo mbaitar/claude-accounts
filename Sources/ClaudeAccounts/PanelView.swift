@@ -25,6 +25,10 @@ struct PanelView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
+            Toggle("Start bij inloggen op je Mac", isOn: Binding(
+                get: { model.startsAtLogin }, set: { model.setStartsAtLogin($0) }))
+                .toggleStyle(.checkbox)
+                .font(.callout)
             HStack {
                 Button("Sluit alle accounts") { model.quitAll() }
                 Spacer()

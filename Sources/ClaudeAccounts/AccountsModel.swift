@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import ClaudeAccountsCore
 
 @MainActor
@@ -6,6 +7,7 @@ final class AccountsModel: ObservableObject {
     @Published private(set) var accounts: [Account] = []
     @Published private(set) var openPIDs: [String: Int32] = [:]
     @Published var message: String?
+    @Published private(set) var startsAtLogin = SMAppService.mainApp.status == .enabled
 
     static let palette = ["3B6FD8", "2E9D6A", "7A5AE0", "1F9AA8", "D2504B", "C98A12", "C8508A", "5C6470"]
     private let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -25,6 +27,19 @@ final class AccountsModel: ObservableObject {
             Task { @MainActor in self?.lastClaudePID = pid }
         }
         refresh()
+        // First launch: start at login by default; after that the toggle in the panel decides.
+        if !UserDefaults.standard.bool(forKey: "loginItemChosen") { setStartsAtLogin(true) }
+    }
+
+    func setStartsAtLogin(_ on: Bool) {
+        UserDefaults.standard.set(true, forKey: "loginItemChosen")
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            message = "Login-item aanpassen lukte niet: \(error.localizedDescription)"
+            Log.write("login item \(on ? "register" : "unregister") failed: \(error)")
+        }
+        startsAtLogin = SMAppService.mainApp.status == .enabled
     }
 
     var claudeInstalled: Bool { FileManager.default.fileExists(atPath: LinkCatcher.claudeApp.path) }
