@@ -6,19 +6,6 @@ import AppKit
 @MainActor
 final class LinkCatcher {
     static let claudeApp = URL(fileURLWithPath: "/Applications/Claude.app")
-    var onLink: ((String) -> Void)?
-
-    func install() {
-        NSAppleEventManager.shared().setEventHandler(
-            self, andSelector: #selector(handle(_:reply:)),
-            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
-    }
-
-    @objc private func handle(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
-        guard let url = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else { return }
-        onLink?(url)
-    }
-
     /// Makes this app (true) or Claude.app (false) the default handler for claude:// links.
     func catchLinks(_ on: Bool, done: (@Sendable (Error?) -> Void)? = nil) {
         let app = on ? Bundle.main.bundleURL : Self.claudeApp
@@ -36,10 +23,31 @@ final class LinkCatcher {
         event.setParam(NSAppleEventDescriptor(string: url), forKeyword: keyDirectObject)
         do {
             _ = try event.sendEvent(options: .noReply, timeout: 5)
+            Log.write("link sent to pid \(pid)")
             NSRunningApplication(processIdentifier: pid)?.activate()
             return true
         } catch {
+            Log.write("sending link to pid \(pid) failed: \(error)")
             return false
         }
+    }
+}
+
+/// Small diagnostic log in ~/Library/Logs/ClaudeAccounts.log. Links are logged without their query.
+enum Log {
+    static func write(_ line: String) {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/ClaudeAccounts.log")
+        let text = "\(ISO8601DateFormatter().string(from: Date())) \(line)\n"
+        if let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile()
+            handle.write(Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: file)
+        }
+    }
+
+    static func redact(_ url: String) -> String {
+        url.split(separator: "?").first.map(String.init) ?? url
     }
 }

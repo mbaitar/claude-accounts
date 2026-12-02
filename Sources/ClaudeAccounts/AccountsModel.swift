@@ -19,8 +19,6 @@ final class AccountsModel: ObservableObject {
 
     init() {
         accounts = store.load()
-        catcher.onLink = { [weak self] url in self?.route(url) }
-        catcher.install()
         catcher.catchLinks(false) // safety: Claude.app owns claude:// unless a sign-in is running
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
@@ -49,6 +47,7 @@ final class AccountsModel: ObservableObject {
 
     /// Sends the next claude:// sign-in link to this account's window instead of Standaard.
     func startLogin(_ account: Account) {
+        Log.write("start login for \(account.name)")
         loggingIn = account
         catcher.catchLinks(true) { [weak self] error in
             Task { @MainActor in
@@ -71,8 +70,9 @@ final class AccountsModel: ObservableObject {
         if let text { message = text }
     }
 
-    private func route(_ url: String) {
+    func route(_ url: String) {
         refresh()
+        Log.write("routing \(Log.redact(url)); waiting for: \(loggingIn?.name ?? "none")")
         let armed = loggingIn
         let decision = LoginRoute(armedPID: armed.flatMap { pid(of: $0) }, standardPID: pid(of: .standard))
         if let target = decision.target(for: url), LinkCatcher.send(url, to: target) {
