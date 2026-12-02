@@ -4,7 +4,7 @@ import ClaudeAccountsCore
 struct PanelView: View {
     @ObservedObject var model: AccountsModel
     @State private var newName = ""
-    @State private var newColor = "3B6FD8"
+    @State private var newColor = AccountsModel.palette[0]
     @State private var adding = false
 
     var body: some View {
@@ -44,7 +44,7 @@ struct PanelView: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
             HStack(spacing: 6) {
-                ForEach(model.palette, id: \.self) { hex in
+                ForEach(AccountsModel.palette, id: \.self) { hex in
                     Circle().fill(Color(hex: hex)).frame(width: 18, height: 18)
                         .overlay(Circle().stroke(Color.primary, lineWidth: newColor == hex ? 2 : 0))
                         .onTapGesture { newColor = hex }

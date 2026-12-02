@@ -45,3 +45,9 @@ func tempDir() -> URL {
     #expect(try fm.destinationOfSymbolicLink(atPath: dir.appendingPathComponent("agents").path) == shared.appendingPathComponent("agents").path)
     #expect(!fm.fileExists(atPath: dir.appendingPathComponent("skills").path))
 }
+
+@Test func storeRejectsNamesThatShareATerminalProfile() throws {
+    let store = AccountStore(file: tempDir().appendingPathComponent("accounts.json"))
+    try store.add(Account(name: "Klant A", colorHex: "2E9D6A"))
+    #expect(throws: StoreError.self) { try store.add(Account(name: "Klant-A", colorHex: "3B6FD8")) }
+}

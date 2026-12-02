@@ -17,7 +17,7 @@ public func openFolders(psOutput: String, support: URL) -> [String: Int32] {
         if let f = rest.range(of: flag) {
             folder = rest[f.upperBound...].trimmingCharacters(in: .whitespaces)
         } else {
-            folder = support.appendingPathComponent("Claude").path
+            folder = dataFolder(for: .standard, support: support).path
         }
         if result[folder] == nil { result[folder] = pid }
     }

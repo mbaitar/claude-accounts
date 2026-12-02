@@ -16,7 +16,7 @@ public final class AccountStore {
 
     public func add(_ account: Account) throws {
         if let problem = NameRule.validate(account.name) { throw StoreError.message(problem) }
-        if load().contains(where: { $0.name.lowercased() == account.name.lowercased() }) {
+        if load().contains(where: { slug($0.name) == slug(account.name) }) {
             throw StoreError.message("Er bestaat al een account met de naam \(account.name).")
         }
         try save(stored() + [account])

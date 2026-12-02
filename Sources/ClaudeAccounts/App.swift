@@ -4,7 +4,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AccountsModel()
 
-    /// macOS delivers claude:// links here while this app is their handler (during a sign-in).
+    /// macOS delivers claude:// links here: this app is their handler while it runs.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             Log.write("link received: \(Log.redact(url.absoluteString))")
