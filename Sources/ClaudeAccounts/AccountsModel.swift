@@ -13,13 +13,22 @@ final class AccountsModel: ObservableObject {
     private lazy var store = AccountStore(file: support.appendingPathComponent("ClaudeAccounts/accounts.json"))
     private var timer: Timer?
     private let catcher = LinkCatcher()
-    private var loginTimeout: DispatchWorkItem?
-    /// The account whose sign-in link this app is waiting for.
-    @Published private(set) var loggingIn: Account?
+    /// The Claude window you used last; claude:// links (like the sign-in link) go there.
+    private var lastClaudePID: Int32?
 
     init() {
         accounts = store.load()
-        catcher.catchLinks(false) // safety: Claude.app owns claude:// unless a sign-in is running
+        catcher.catchLinks(true) { error in
+            if let error { Log.write("taking over claude:// failed: \(error)") }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == LinkCatcher.claudeBundleID else { return }
+            let pid = app.processIdentifier
+            Task { @MainActor in self?.lastClaudePID = pid }
+        }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -38,45 +47,20 @@ final class AccountsModel: ObservableObject {
 
     func open(_ account: Account) {
         guard pid(of: account) == nil else { return activate(account) }
-        let firstTime = !account.isDefault &&
-            !FileManager.default.fileExists(atPath: dataFolder(for: account, support: support).path)
         _ = run("/usr/bin/open", launchArguments(for: account, claudeApp: claudeApp, support: support))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.refresh() }
-        if firstTime { startLogin(account) }
     }
 
-    /// Sends the next claude:// sign-in link to this account's window instead of Standaard.
-    func startLogin(_ account: Account) {
-        Log.write("start login for \(account.name)")
-        loggingIn = account
-        catcher.catchLinks(true) { [weak self] error in
-            Task { @MainActor in
-                if let error { self?.message = "Login-link opvangen lukte niet: \(error.localizedDescription)" }
-            }
-        }
-        message = "Log nu in via het venster van \(account.name). De login-link gaat naar dat venster."
-        loginTimeout?.cancel()
-        let timeout = DispatchWorkItem { [weak self] in
-            self?.stopLogin(message: "Inloggen voor \(account.name) gestopt na 10 minuten. Probeer opnieuw via …")
-        }
-        loginTimeout = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + 600, execute: timeout)
-    }
-
-    func stopLogin(message text: String? = nil) {
-        loginTimeout?.cancel()
-        loggingIn = nil
-        catcher.catchLinks(false)
-        if let text { message = text }
-    }
-
+    /// Sends a claude:// link to the Claude window you used last, else to Standaard.
     func route(_ url: String) {
         refresh()
-        Log.write("routing \(Log.redact(url)); waiting for: \(loggingIn?.name ?? "none")")
-        let armed = loggingIn
-        let decision = LoginRoute(armedPID: armed.flatMap { pid(of: $0) }, standardPID: pid(of: .standard))
-        if let target = decision.target(for: url), LinkCatcher.send(url, to: target) {
-            if let armed { stopLogin(message: "Login-link doorgestuurd naar \(armed.name).") }
+        let running = Set(openPIDs.values)
+        let lastUsed = lastClaudePID.flatMap { running.contains($0) ? $0 : nil }
+        let target = LinkRoute(lastUsedPID: lastUsed, standardPID: pid(of: .standard)).target(for: url)
+        Log.write("routing \(Log.redact(url)) to pid \(target.map(String.init) ?? "none")")
+        if let target, LinkCatcher.send(url, to: target) {
+            let name = accounts.first { pid(of: $0) == target }?.name ?? "Claude"
+            message = "Link doorgestuurd naar \(name)."
         } else if let link = URL(string: url) {
             // Nothing to route to: let Claude.app handle it the normal way.
             NSWorkspace.shared.open([link], withApplicationAt: LinkCatcher.claudeApp, configuration: NSWorkspace.OpenConfiguration())

@@ -20,14 +20,6 @@ struct PanelView: View {
                 Button { adding = true } label: { Label("Account toevoegen", systemImage: "plus") }
                     .buttonStyle(.borderless)
             }
-            if let waiting = model.loggingIn {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text("Wacht op login voor \(waiting.name)…").font(.callout)
-                    Spacer()
-                    Button("Stop") { model.stopLogin(message: "Inloggen gestopt.") }.buttonStyle(.borderless)
-                }
-            }
             if let message = model.message {
                 Text(message).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -98,12 +90,6 @@ private struct AccountRow: View {
                 Button("Open") { model.open(account) }
             }
             Menu {
-                if !account.isDefault {
-                    Button("Inloggen in dit venster") {
-                        if !isOpen { model.open(account) }
-                        model.startLogin(account)
-                    }
-                }
                 Button("Kopieer terminalcommando") { model.copyTerminalCommand(account) }
                 if !account.isDefault {
                     Button("Verwijder uit lijst…", role: .destructive) { confirmRemove = true }

@@ -1,11 +1,12 @@
 import AppKit
 
 /// Claude Desktop only receives its sign-in link (claude://...) through macOS, which hands it to
-/// one Claude process. While an account signs in, this app becomes the claude:// handler, sends
-/// the link to that account's process, and gives the scheme back to Claude.app.
+/// one Claude process. While this app runs it is the claude:// handler and sends each link to the
+/// right Claude process; on quit it gives the scheme back to Claude.app.
 @MainActor
 final class LinkCatcher {
     static let claudeApp = URL(fileURLWithPath: "/Applications/Claude.app")
+    static let claudeBundleID = "com.anthropic.claudefordesktop"
     /// Makes this app (true) or Claude.app (false) the default handler for claude:// links.
     func catchLinks(_ on: Bool, done: (@Sendable (Error?) -> Void)? = nil) {
         let app = on ? Bundle.main.bundleURL : Self.claudeApp
