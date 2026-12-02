@@ -12,9 +12,16 @@ final class AccountsModel: ObservableObject {
     private let claudeApp = "/Applications/Claude.app"
     private lazy var store = AccountStore(file: support.appendingPathComponent("ClaudeAccounts/accounts.json"))
     private var timer: Timer?
+    private let catcher = LinkCatcher()
+    private var loginTimeout: DispatchWorkItem?
+    /// The account whose sign-in link this app is waiting for.
+    @Published private(set) var loggingIn: Account?
 
     init() {
         accounts = store.load()
+        catcher.onLink = { [weak self] url in self?.route(url) }
+        catcher.install()
+        catcher.catchLinks(false) // safety: Claude.app owns claude:// unless a sign-in is running
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -33,8 +40,51 @@ final class AccountsModel: ObservableObject {
 
     func open(_ account: Account) {
         guard pid(of: account) == nil else { return activate(account) }
+        let firstTime = !account.isDefault &&
+            !FileManager.default.fileExists(atPath: dataFolder(for: account, support: support).path)
         _ = run("/usr/bin/open", launchArguments(for: account, claudeApp: claudeApp, support: support))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.refresh() }
+        if firstTime { startLogin(account) }
+    }
+
+    /// Sends the next claude:// sign-in link to this account's window instead of Standaard.
+    func startLogin(_ account: Account) {
+        loggingIn = account
+        catcher.catchLinks(true) { [weak self] error in
+            Task { @MainActor in
+                if let error { self?.message = "Login-link opvangen lukte niet: \(error.localizedDescription)" }
+            }
+        }
+        message = "Log nu in via het venster van \(account.name). De login-link gaat naar dat venster."
+        loginTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in
+            self?.stopLogin(message: "Inloggen voor \(account.name) gestopt na 10 minuten. Probeer opnieuw via …")
+        }
+        loginTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 600, execute: timeout)
+    }
+
+    func stopLogin(message text: String? = nil) {
+        loginTimeout?.cancel()
+        loggingIn = nil
+        catcher.catchLinks(false)
+        if let text { message = text }
+    }
+
+    private func route(_ url: String) {
+        refresh()
+        let armed = loggingIn
+        let decision = LoginRoute(armedPID: armed.flatMap { pid(of: $0) }, standardPID: pid(of: .standard))
+        if let target = decision.target(for: url), LinkCatcher.send(url, to: target) {
+            if let armed { stopLogin(message: "Login-link doorgestuurd naar \(armed.name).") }
+        } else if let link = URL(string: url) {
+            // Nothing to route to: let Claude.app handle it the normal way.
+            NSWorkspace.shared.open([link], withApplicationAt: LinkCatcher.claudeApp, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    func restoreLinkHandler() {
+        catcher.catchLinks(false)
     }
 
     func activate(_ account: Account) {
